@@ -1,0 +1,86 @@
+%%writefile app.py
+# Step 1: Logic & Prompt Engineering
+# Before writing the UI, we need a function that handles the "Intelligence." This function will send the ticket to the LLM and ask for a structured response (JSON) so we can easily parse the top 3 tags.
+
+import streamlit as st
+import pandas as pd
+import json
+import random
+
+# --- SETTINGS & MOCK DATA ---
+# In a real scenario, you would use: response = openai.ChatCompletion.create(...)
+def get_llm_prediction(ticket_input, method):
+    """
+    Simulates LLM logic for Zero-Shot, Few-Shot, and Fine-Tuning.
+    Returns the top 3 most probable categories.
+    """
+    categories=["Technical Support", "Billing and Invoices", "Account Access", "Feature Request", "Hardware Issue"]
+    # Simulating different probability distributions based on method
+    if method=="Zero-Shot":
+        # Zero-shot might be a bit more 'spread out' or uncertain
+        probs=[0.35, 0.30, 0.20, 0.10, 0.05]
+    elif method=="Few-Shot":
+        # Few-shot usually shows higher confidence in the top choice
+        probs=[0.70, 0.15, 0.10, 0.03, 0.02]
+    else:
+        # Fine-Tuned
+        # Fine-Tuned is highly decisive
+        probs=[0.92, 0.05, 0.02, 0.01, 0.00]
+    random.shuffle(categories)
+    results=dict(zip(categories[:3], probs[:3]))
+    return results
+
+# --- STREAMLIT UI ---
+st.set_page_config(page_title="AI Ticket Tagger", page_icon=" ")
+st.title("LLM Auto-Tagging System")
+st.markdown("### Support Ticket Classification")
+
+# Sidebar for settings
+st.sidebar.header("Model Configuration")
+method=st.sidebar.radio("Learning Strategy", ["Zero-Shot", "Few-Shot", "Fine-Tuned"])
+st.sidebar.info(f"Currently using:**{method}**")
+
+# Main Input
+ticket_input=st.text_area(
+label="Enter Support Ticket Content:", 
+placeholder="Type or paste the ticket text here...", 
+height=150)
+
+if st.button("Generate Classification", type="primary"):
+    if ticket_input.strip() == "":
+        st.warning("please enter some text first.")
+    else:
+        # Get Results
+        results=get_llm_prediction(ticket_input, method)
+
+        # --- JAMMER ALERT LOGIC ---
+        # Triggered when probabilities are 'flat' (too close to each other)
+        probs_list=list(results.values())
+        prob_gap=max(probs_list)-min(probs_list)
+
+        if prob_gap<0.15:
+            st.error("JAMMER ALERT: Probability distribution is flat!")
+            st.caption("The model is confused between the top categories. Human review recommended.")
+
+        # Display Results
+        st.subheader("Top 3 Predicted Tags")
+
+        # Create columns for the metrics
+        cols=st.columns(3)
+        for i, (tag, score) in enumerate(results.items()):
+            with cols[i]:
+                st.metric(label=f"Rank {i+1}", value=tag, delta=f"score*100:.1f%")
+
+        # Visualization
+        df=pd.DataFrame(list(results.items()), columns=['Category', 'Probability'])
+        st.bar_chart(df.set_index('Category'))
+        with st.expander("View Raw JSON Output"):
+            st.json(results)
+                     
+                     
+        
+                          
+
+
+    
+    
